@@ -1,0 +1,67 @@
+{
+  "project_name": "Cats vs Dogs Image Classification Using CNNs with Transfer Learning",
+  "author": "Anjalipadhi",
+  "selected_model": "MobileNetV2",
+  "framework": "TensorFlow / Keras",
+  "task": "Binary Image Classification",
+  "test_set_size": 140,
+  "classes": ["cats", "dogs"],
+  "class_mapping": {
+    "0": "cats",
+    "1": "dogs"
+  },
+  "threshold": 0.5,
+  "model_file": "mobilenetv2_cats_vs_dogs.keras",
+  "dataset": {
+    "name": "Cats and Dogs image classification",
+    "author": "Samuel Cortinhas",
+    "source": "Kaggle",
+    "url": "https://www.kaggle.com/datasets/samuelcortinhas/cats-and-dogs-image-classification",
+    "split": "80% train / 20% test"
+  },
+  "benchmark_comparison": {
+    "MobileNetV2": {
+      "accuracy": 0.91,
+      "roc_auc": 0.975,
+      "cats": { "precision": 0.91, "recall": 0.90, "f1_score": 0.91, "support": 70 },
+      "dogs": { "precision": 0.90, "recall": 0.91, "f1_score": 0.91, "support": 70 },
+      "confusion_matrix": [[63, 7], [6, 64]]
+    },
+    "Xception": {
+      "accuracy": 0.89,
+      "roc_auc": 0.955,
+      "cats": { "precision": 0.92, "recall": 0.84, "f1_score": 0.88, "support": 70 },
+      "dogs": { "precision": 0.86, "recall": 0.93, "f1_score": 0.89, "support": 70 },
+      "confusion_matrix": [[59, 11], [5, 65]]
+    },
+    "VGG16": {
+      "accuracy": 0.81,
+      "roc_auc": 0.898,
+      "cats": { "precision": 0.79, "recall": 0.86, "f1_score": 0.82, "support": 70 },
+      "dogs": { "precision": 0.84, "recall": 0.77, "f1_score": 0.81, "support": 70 },
+      "confusion_matrix": [[60, 10], [16, 54]]
+    },
+    "ResNet50": {
+      "accuracy": 0.50,
+      "roc_auc": 0.626,
+      "cats": { "precision": 0.0, "recall": 0.0, "f1_score": 0.0, "support": 70 },
+      "dogs": { "precision": 0.50, "recall": 1.0, "f1_score": 0.67, "support": 70 },
+      "confusion_matrix": [[0, 70], [0, 70]],
+      "notes": "Collapsed to predicting dogs only; zero-division warning in sklearn classification_report."
+    },
+    "EfficientNetB0": {
+      "accuracy": 0.50,
+      "roc_auc": 0.503,
+      "cats": { "precision": 0.50, "recall": 1.0, "f1_score": 0.67, "support": 70 },
+      "dogs": { "precision": 0.0, "recall": 0.0, "f1_score": 0.0, "support": 70 },
+      "confusion_matrix": [[70, 0], [70, 0]],
+      "notes": "Collapsed to predicting cats only; zero-division warning in sklearn classification_report."
+    }
+  },
+  "metrics": {
+    "test_accuracy": 0.91,
+    "roc_auc": 0.975,
+    "macro_f1": 0.91,
+    "weighted_f1": 0.91
+  }
+}
