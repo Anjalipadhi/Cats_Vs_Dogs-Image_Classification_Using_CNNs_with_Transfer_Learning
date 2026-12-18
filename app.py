@@ -1,104 +1,82 @@
 import json
-import os
-import numpy as np
+from pathlib import Path
+
 import streamlit as st
-from PIL import Image
 import tensorflow as tf
 
-# Page config
-st.set_page_config(
-    page_title="Cats vs Dogs Classifier",
-    page_icon="🐾",
-    layout="centered",
-)
+from inference import load_rgb, predict_dog_probability
 
-METADATA_PATH = "model_metadata.json"
-MODEL_PATH = "cats_vs_dogs_model.keras"
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "cats_dogs_classifier.keras"
+META_PATH = BASE_DIR / "model_metadata.json"
+UNSURE_BELOW = 0.65          # confidence below this triggers a "not sure" warning
 
-
-@st.cache_resource
-def load_metadata():
-    if os.path.exists(METADATA_PATH):
-        with open(METADATA_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {
-        "model_name": "MobileNetV2 Transfer Learning CNN",
-        "framework": "TensorFlow / Keras",
-        "input_size": [224, 224],
-        "classes": ["Cat", "Dog"],
-        "threshold": 0.5,
-        "dataset": {
-            "name": "Cats and Dogs image classification (Kaggle)",
-            "url": "https://www.kaggle.com/datasets/samuelcortinhas/cats-and-dogs-image-classification",
-            "split": "80/20 train/test",
-        },
-        "metrics": {"note": "Update after running train.py"},
-    }
+st.set_page_config(page_title="Cats vs Dogs Classifier", page_icon="🐾", layout="centered")
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner="Loading model ...")
 def load_model():
-    if not os.path.exists(MODEL_PATH):
-        return None
-    return tf.keras.models.load_model(MODEL_PATH)
+    return tf.keras.models.load_model(MODEL_PATH, compile=False)
 
 
-def preprocess_image(image: Image.Image, target_size=(224, 224)):
-    img = image.convert("RGB").resize(target_size)
-    arr = np.array(img, dtype=np.float32)
-    arr = tf.keras.applications.mobilenet_v2.preprocess_input(arr)
-    return np.expand_dims(arr, axis=0)
+@st.cache_data
+def load_metadata():
+    if META_PATH.exists():
+        return json.loads(META_PATH.read_text())
+    return {"class_names": ["Cat", "Dog"], "image_size": [160, 160], "threshold": 0.5}
 
+
+st.title("🐾 Cats vs Dogs Image Classifier")
+st.write("Upload a photo and a transfer-learning CNN will predict whether it shows a **cat** or a **dog**.")
+
+if not MODEL_PATH.exists():
+    st.error(f"Model file not found: {MODEL_PATH.name}. Keep it in the same folder as app.py.")
+    st.stop()
 
 metadata = load_metadata()
 model = load_model()
+class_names = metadata.get("class_names", ["Cat", "Dog"])
+image_size = metadata.get("image_size", [160, 160])
+threshold = float(metadata.get("threshold", 0.5))
 
-st.title("Cats vs. Dogs Image Classification")
-st.write(
-    "Upload a JPEG or PNG photo to classify it using a **MobileNetV2** "
-    "Convolutional Neural Network with transfer learning."
-)
-
-# Sidebar metadata panel
 with st.sidebar:
-    st.header("Model Info")
-    st.markdown(f"**Architecture:** {metadata.get('model_name')}")
-    st.markdown(f"**Framework:** {metadata.get('framework')}")
-    img_sz = metadata.get("input_size", [224, 224])
-    st.markdown(f"**Input Size:** {img_sz[0]} × {img_sz[1]}")
-    st.markdown(f"**Dataset:** [{metadata['dataset']['name']}]({metadata['dataset']['url']})")
-    if "accuracy" in metadata.get("metrics", {}):
-        st.metric("Test Accuracy", f"{metadata['metrics']['accuracy'] * 100:.2f}%")
+    st.header("About the model")
+    st.write(f"**Architecture:** {metadata.get('selected_model', 'transfer-learning CNN')}")
+    test_metrics = metadata.get("test_metrics", {})
+    if test_metrics:
+        st.write(f"**Test accuracy:** {test_metrics.get('Accuracy', 0) * 100:.1f}%")
+        st.write(f"**Test F1-score:** {test_metrics.get('F1', 0):.3f}")
+        st.write(f"**Test ROC-AUC:** {test_metrics.get('ROC-AUC', 0):.3f}")
+    st.caption("Trained on the Kaggle 'Cats and Dogs image classification' dataset (ImageNet-pretrained backbone, fine-tuned).")
 
-if model is None:
-    st.warning(
-        f"`{MODEL_PATH}` was not found. Run `python train.py` with the Kaggle dataset "
-        "to generate the trained model file, then refresh this app."
-    )
+uploaded = st.file_uploader("Choose a JPG, JPEG or PNG image", type=["jpg", "jpeg", "png"])
 
-uploaded_file = st.file_uploader("Choose an image...", type=["jpg", "jpeg", "png"])
+if uploaded is None:
+    st.info("Upload an image to begin.")
+else:
+    try:
+        image = load_rgb(uploaded)
+    except Exception as exc:
+        st.error(f"Could not read this image: {exc}")
+        st.stop()
 
-if uploaded_file is not None:
-    image = Image.open(uploaded_file)
-    st.image(image, caption="Uploaded Image", use_container_width=True)
+    st.image(image, caption="Uploaded image")
+    with st.spinner("Classifying ..."):
+        dog_probability = predict_dog_probability(model, image, image_size)
 
-    if model is not None:
-        with st.spinner("Classifying..."):
-            input_size = tuple(metadata.get("input_size", [224, 224]))
-            batch = preprocess_image(image, target_size=input_size)
-            prob_dog = float(model.predict(batch, verbose=0)[0][0])
+    label = class_names[1] if dog_probability >= threshold else class_names[0]
+    confidence = dog_probability if label == class_names[1] else 1.0 - dog_probability
 
-            threshold = float(metadata.get("threshold", 0.5))
-            classes = metadata.get("classes", ["Cat", "Dog"])
+    st.subheader(f"Prediction: {label}")
+    left, right = st.columns(2)
+    left.metric("Confidence", f"{confidence * 100:.1f}%")
+    right.metric(f"P({class_names[1]})", f"{dog_probability * 100:.1f}%")
+    st.progress(min(max(confidence, 0.0), 1.0))
+    if confidence < UNSURE_BELOW:
+        st.warning("The model is not very sure about this image. Try a clearer photo of a single cat or dog.")
+    with st.expander("Probability details"):
+        st.write(f"{class_names[0]}: {(1 - dog_probability) * 100:.2f}%")
+        st.write(f"{class_names[1]}: {dog_probability * 100:.2f}%")
 
-            if prob_dog >= threshold:
-                label = classes[1]
-                confidence = prob_dog
-            else:
-                label = classes[0]
-                confidence = 1.0 - prob_dog
-
-        st.subheader(f"Prediction: **{label}**")
-        st.progress(confidence)
-        st.write(f"Confidence: **{confidence * 100:.2f}%**")
-        st.caption(f"Raw sigmoid score (Dog probability): `{prob_dog:.4f}`")
+st.divider()
+st.caption("Academic demonstration only. The model knows only cats and dogs, so other subjects can give meaningless answers.")
