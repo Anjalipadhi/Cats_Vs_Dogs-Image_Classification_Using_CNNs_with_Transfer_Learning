@@ -1,0 +1,16 @@
+# Core numerical and visualization libraries
+numpy
+matplotlib
+
+# Deep learning framework
+tensorflow
+
+# Image handling
+Pillow
+
+# Model evaluation and data utilities
+scikit-learn
+
+# Notebook environment
+jupyter
+ipykernel
